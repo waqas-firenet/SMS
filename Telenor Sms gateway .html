@@ -1,0 +1,918 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Telenor SMS Gateway – OTP Auth</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" />
+    <style>
+        /* same styles as before – I keep them compact for brevity */
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body { font-family:'Inter',sans-serif; background:#f0f4f9; color:#1a2634; min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px; }
+        .app-wrapper { max-width:860px; width:100%; background:#fff; border-radius:32px; box-shadow:0 20px 60px rgba(0,20,40,0.12); overflow:hidden; }
+        .app-header { background:linear-gradient(145deg,#0b2b4a,#1a4b6d); padding:28px 36px 22px; color:#fff; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; }
+        .app-header .brand { display:flex; align-items:center; gap:14px; }
+        .app-header .brand i { font-size:28px; color:#7fc9ff; }
+        .app-header .brand h1 { font-weight:700; font-size:22px; letter-spacing:-0.3px; }
+        .app-header .brand small { display:block; font-weight:400; font-size:13px; opacity:0.75; }
+        .session-badge { background:rgba(255,255,255,0.12); backdrop-filter:blur(4px); padding:8px 18px; border-radius:40px; font-size:13px; font-weight:500; display:flex; align-items:center; gap:10px; border:1px solid rgba(255,255,255,0.08); }
+        .session-badge .dot { display:inline-block; width:10px; height:10px; border-radius:50%; background:#6c8; transition:background 0.3s; }
+        .session-badge .dot.inactive { background:#f87171; }
+        .app-body { padding:28px 36px 36px; }
+        .tabs { display:flex; gap:4px; border-bottom:2px solid #e9edf2; margin-bottom:28px; flex-wrap:wrap; }
+        .tab-btn { background:transparent; border:none; padding:12px 22px; font-size:14px; font-weight:600; color:#6b7a8c; cursor:pointer; border-bottom:3px solid transparent; transition:all 0.2s; display:flex; align-items:center; gap:8px; border-radius:8px 8px 0 0; font-family:inherit; }
+        .tab-btn i { font-size:16px; }
+        .tab-btn:hover { color:#1a4b6d; background:#f5f8fc; }
+        .tab-btn.active { color:#0b2b4a; border-bottom-color:#1a4b6d; background:#f5f8fc; }
+        .tab-panel { display:none; animation:fadeUp 0.3s ease; }
+        .tab-panel.active { display:block; }
+        @keyframes fadeUp { 0%{opacity:0;transform:translateY(10px);} 100%{opacity:1;transform:translateY(0);} }
+        .form-group { margin-bottom:20px; }
+        .form-group label { display:block; font-weight:600; font-size:14px; color:#1e2c3a; margin-bottom:6px; }
+        .form-group label .optional { font-weight:400; color:#8899aa; font-size:12px; }
+        .form-group .hint { display:block; font-size:12px; color:#8899aa; margin-top:4px; }
+        input, select, textarea { width:100%; padding:12px 16px; border:1.5px solid #dce2ea; border-radius:12px; font-size:14px; font-family:inherit; background:#fafcfe; transition:border 0.2s,box-shadow 0.2s; color:#1a2634; }
+        input:focus, select:focus, textarea:focus { outline:none; border-color:#1a4b6d; box-shadow:0 0 0 4px rgba(26,75,109,0.10); background:#fff; }
+        textarea { resize:vertical; min-height:80px; }
+        .form-row { display:grid; grid-template-columns:1fr 1fr; gap:18px; }
+        @media (max-width:600px){ .form-row{grid-template-columns:1fr;} .app-header{padding:20px 20px 16px;} .app-body{padding:20px 20px 28px;} .tab-btn{padding:10px 14px;font-size:13px;} }
+        .btn { display:inline-flex; align-items:center; justify-content:center; gap:10px; padding:13px 32px; border:none; border-radius:40px; font-weight:600; font-size:15px; font-family:inherit; cursor:pointer; transition:all 0.2s; background:#e9edf2; color:#1a2634; }
+        .btn-primary { background:#1a4b6d; color:#fff; }
+        .btn-primary:hover { background:#0b2b4a; transform:translateY(-1px); box-shadow:0 6px 20px rgba(26,75,109,0.30); }
+        .btn-primary:disabled { opacity:0.5; cursor:not-allowed; transform:none; box-shadow:none; }
+        .btn-success { background:#0f7b4a; color:#fff; }
+        .btn-success:hover { background:#0a5f38; transform:translateY(-1px); box-shadow:0 6px 20px rgba(15,123,74,0.30); }
+        .btn-danger { background:#b91c1c; color:#fff; }
+        .btn-danger:hover { background:#991515; transform:translateY(-1px); box-shadow:0 6px 20px rgba(185,28,28,0.30); }
+        .btn-outline { background:transparent; border:1.5px solid #dce2ea; }
+        .btn-outline:hover { background:#f5f8fc; border-color:#b0c0d0; }
+        .btn-sm { padding:8px 18px; font-size:13px; }
+        .btn-block { width:100%; }
+        .response-box { margin-top:24px; padding:18px 22px; border-radius:16px; background:#f8fafc; border:1px solid #e9edf2; font-size:14px; line-height:1.6; white-space:pre-wrap; word-break:break-word; max-height:320px; overflow-y:auto; transition:all 0.2s; }
+        .response-box.success { border-color:#0f7b4a; background:#f0faf5; }
+        .response-box.error { border-color:#b91c1c; background:#fdf2f2; }
+        .response-box .label { font-weight:600; color:#1e2c3a; display:block; margin-bottom:6px; font-size:13px; text-transform:uppercase; letter-spacing:0.3px; opacity:0.7; }
+        .info-banner { background:#e6f0fa; border-radius:12px; padding:14px 18px; font-size:13px; color:#1a4b6d; display:flex; align-items:center; gap:12px; border-left:4px solid #1a4b6d; margin-bottom:22px; }
+        .info-banner i { font-size:18px; opacity:0.8; }
+        .status-badge { display:inline-block; padding:3px 14px; border-radius:40px; font-weight:600; font-size:13px; }
+        .status-badge.sent { background:#d1fae5; color:#065f46; }
+        .status-badge.notsent { background:#fee2e2; color:#991b1b; }
+        .spinner { display:inline-block; width:18px; height:18px; border:2.5px solid rgba(255,255,255,0.3); border-top-color:#fff; border-radius:50%; animation:spin 0.6s linear infinite; }
+        @keyframes spin { to{transform:rotate(360deg);} }
+        .toast { position:fixed; bottom:30px; right:30px; background:#1a2634; color:#fff; padding:14px 24px; border-radius:16px; font-size:14px; font-weight:500; box-shadow:0 10px 40px rgba(0,0,0,0.20); transform:translateY(80px); opacity:0; transition:all 0.35s cubic-bezier(0.34,1.56,0.64,1); pointer-events:none; max-width:440px; display:flex; align-items:center; gap:12px; z-index:999; }
+        .toast.show { transform:translateY(0); opacity:1; pointer-events:auto; }
+        .toast i { font-size:20px; }
+        .toast.success i { color:#6c8; }
+        .toast.error i { color:#f87171; }
+        .toast.info i { color:#7fc9ff; }
+        .card-section { background:#fafcfe; border-radius:16px; padding:20px 22px; border:1px solid #e9edf2; margin-bottom:24px; }
+        .card-section h3 { font-size:16px; font-weight:600; margin-bottom:16px; display:flex; align-items:center; gap:8px; color:#0b2b4a; }
+        .card-section h3 i { color:#1a4b6d; }
+        .inline-code { background:#e9edf2; padding:2px 8px; border-radius:6px; font-family:monospace; font-size:13px; }
+        .csv-import-area { display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin-bottom:12px; }
+        .csv-import-area input[type="file"] { flex:1; padding:10px 14px; border:1.5px dashed #dce2ea; border-radius:12px; background:#fafcfe; font-size:13px; }
+        .csv-preview { background:#f5f8fc; border-radius:8px; padding:8px 12px; font-size:13px; max-height:100px; overflow-y:auto; border:1px solid #e9edf2; margin-top:8px; }
+        .otp-section { background:#f5f8fc; border-radius:12px; padding:16px; margin-top:16px; border:1px solid #dce2ea; display:none; }
+        .otp-section.visible { display:block; }
+    </style>
+</head>
+<body>
+
+    <!-- Toast -->
+    <div id="toast" class="toast"><i id="toastIcon" class="fas fa-check-circle"></i><span id="toastMessage"></span></div>
+
+    <div class="app-wrapper">
+        <header class="app-header">
+            <div class="brand"><i class="fas fa-comment-dots"></i><div><h1>SMS Gateway</h1><small>Telenor Corporate API</small></div></div>
+            <div class="session-badge" id="sessionBadge">
+                <span class="dot inactive" id="sessionDot"></span>
+                <span id="sessionStatus">Not authenticated</span>
+            </div>
+        </header>
+
+        <div class="app-body">
+            <div class="tabs">
+                <button class="tab-btn active" data-tab="authTab"><i class="fas fa-key"></i> Auth</button>
+                <button class="tab-btn" data-tab="sendTab"><i class="fas fa-paper-plane"></i> Quick SMS</button>
+                <button class="tab-btn" data-tab="bulkTab"><i class="fas fa-users"></i> Bulk SMS</button>
+                <button class="tab-btn" data-tab="queryTab"><i class="fas fa-search"></i> Query</button>
+                <button class="tab-btn" data-tab="pingTab"><i class="fas fa-heartbeat"></i> Ping</button>
+            </div>
+
+            <!-- ==================== AUTH TAB ==================== -->
+            <div class="tab-panel active" id="authTab">
+                <div class="info-banner">
+                    <i class="fas fa-info-circle"></i>
+                    <span>Authenticate with MSISDN + Password. If OTP is required, enter the code sent to your mobile.</span>
+                </div>
+
+                <form id="authForm">
+                    <div class="form-group">
+                        <label>MSISDN (Corporate Account)</label>
+                        <input type="text" id="msisdn" placeholder="e.g. 923451234567" required />
+                    </div>
+                    <div class="form-group">
+                        <label>Password</label>
+                        <input type="password" id="password" placeholder="Your account password" required />
+                    </div>
+
+                    <!-- OTP section (hidden initially) -->
+                    <div id="otpSection" class="otp-section">
+                        <div class="form-group" style="margin-bottom:12px;">
+                            <label>OTP Code</label>
+                            <input type="text" id="otpCode" placeholder="Enter 6-digit OTP" />
+                            <span class="hint">Enter the OTP sent to your registered mobile number.</span>
+                        </div>
+                        <button type="button" class="btn btn-success" id="verifyOtpBtn">
+                            <i class="fas fa-check"></i> Verify OTP
+                        </button>
+                        <button type="button" class="btn btn-outline btn-sm" id="resendOtpBtn" style="margin-left:8px;">
+                            <i class="fas fa-redo"></i> Resend OTP
+                        </button>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary btn-block" id="authBtn">
+                        <i class="fas fa-unlock-alt"></i> Request OTP / Login
+                    </button>
+                </form>
+
+                <div id="authResponse" class="response-box" style="display:none;"></div>
+
+                <!-- Manual Session Override -->
+                <hr />
+                <div style="background:#f0f4f9; border-radius:12px; padding:16px; margin-top:16px;">
+                    <label style="font-weight:600;">🔧 Manual Session ID (override)</label>
+                    <input type="text" id="manualSessionId" placeholder="Paste session ID here to use it directly" />
+                    <button type="button" class="btn btn-outline btn-sm mt-8" id="applyManualSession">Apply Session</button>
+                    <span class="hint">If you have a valid session from another source (e.g., direct browser test), paste it here.</span>
+                </div>
+
+                <div id="authInfo" style="display:none; margin-top:16px; padding:14px 18px; background:#e6f0fa; border-radius:12px; font-size:13px;">
+                    <strong><i class="fas fa-check-circle" style="color:#0f7b4a;"></i> Session active</strong>
+                    <span id="sessionIdDisplay" style="display:block; font-family:monospace; margin-top:4px; word-break:break-all;"></span>
+                </div>
+            </div>
+
+            <!-- ==================== QUICK SMS TAB ==================== -->
+            <div class="tab-panel" id="sendTab">
+                <div class="info-banner"><i class="fas fa-info-circle"></i><span>Send a quick message to one or more recipients. Multiple numbers: comma-separated, format <strong>923xxxxxxxxxx</strong>.</span></div>
+                <form id="sendForm">
+                    <div class="form-group"><label>To (mobile numbers) <span class="optional">comma-separated</span></label><input type="text" id="sendTo" placeholder="923451234567, 923459876543" required /><span class="hint">International format: 923xxxxxxxxxx</span></div>
+                    <div class="form-group"><label>Message text</label><textarea id="sendText" placeholder="Your message here..." required></textarea></div>
+                    <div class="form-row">
+                        <div class="form-group"><label>Mask <span class="optional">optional</span></label><input type="text" id="sendMask" placeholder="Default mask" /><span class="hint">Custom sender ID</span></div>
+                        <div class="form-group"><label>Operator ID <span class="optional">optional</span></label><select id="sendOperator"><option value="">Auto</option><option value="1">Telenor</option><option value="2">Jazz</option><option value="3">Zong</option><option value="4">Warid</option><option value="5">Ufone</option></select></div>
+                    </div>
+                    <div class="form-group"><label style="display:flex; align-items:center; gap:10px; cursor:pointer;"><input type="checkbox" id="sendUnicode" style="width:auto; accent-color:#1a4b6d;" /> Unicode (Urdu / non-English)</label></div>
+                    <button type="submit" class="btn btn-success btn-block" id="sendBtn"><i class="fas fa-paper-plane"></i> Send Message</button>
+                </form>
+                <div id="sendResponse" class="response-box" style="display:none;"></div>
+            </div>
+
+            <!-- ==================== BULK SMS TAB ==================== -->
+            <div class="tab-panel" id="bulkTab">
+                <div class="info-banner"><i class="fas fa-users"></i><span>Manage subscriber lists and send bulk SMS campaigns. Create a list, add contacts (manually or via CSV), then launch a campaign.</span></div>
+
+                <div class="card-section">
+                    <h3><i class="fas fa-list"></i> 1. Create a Subscriber List</h3>
+                    <form id="createListForm">
+                        <div class="form-group"><label>List Name <span class="optional">(unique)</span></label><input type="text" id="listName" placeholder="My VIP Clients" required /></div>
+                        <button type="submit" class="btn btn-primary" id="createListBtn"><i class="fas fa-plus"></i> Create List</button>
+                    </form>
+                    <div id="createListResponse" class="response-box" style="display:none;"></div>
+                    <div id="listIdDisplay" style="display:none; margin-top:12px; background:#e6f0fa; padding:12px 16px; border-radius:10px;"><strong>List ID:</strong> <span id="newListId" class="inline-code"></span> <span class="text-muted" style="margin-left:12px;">Use this ID in the next steps.</span></div>
+                </div>
+
+                <div class="card-section">
+                    <h3><i class="fas fa-user-plus"></i> 2. Add Subscribers to List</h3>
+                    <form id="addContactsForm">
+                        <div class="form-group"><label>List ID</label><input type="text" id="addListId" placeholder="Paste the List ID from above" required /></div>
+                        <div class="form-group"><label>Mobile numbers <span class="optional">comma-separated</span></label><textarea id="addMsisdns" placeholder="923451234567, 923459876543, ..." required></textarea><span class="hint">International format: 923xxxxxxxxxx</span></div>
+                        <div style="background:#f5f8fc; border-radius:12px; padding:16px; margin-bottom:16px;">
+                            <label style="font-weight:600; font-size:14px; display:block; margin-bottom:8px;"><i class="fas fa-file-csv"></i> Import from CSV</label>
+                            <div class="csv-import-area">
+                                <input type="file" id="csvFileInput" accept=".csv" />
+                                <button type="button" class="btn btn-outline" id="importCsvBtn"><i class="fas fa-upload"></i> Parse & Fill</button>
+                            </div>
+                            <div id="csvPreview" class="csv-preview" style="display:none;"><span class="text-muted">Preview of extracted numbers:</span> <code id="csvPreviewContent"></code></div>
+                            <span class="hint">CSV should contain one number per row, or a column named "msisdn"/"mobile"/"phone". The first column is used by default.</span>
+                        </div>
+                        <button type="submit" class="btn btn-success" id="addContactsBtn"><i class="fas fa-user-plus"></i> Add Contacts</button>
+                    </form>
+                    <div id="addContactsResponse" class="response-box" style="display:none;"></div>
+                </div>
+
+                <div class="card-section">
+                    <h3><i class="fas fa-bullhorn"></i> 3. Create SMS Campaign</h3>
+                    <form id="createCampaignForm">
+                        <div class="form-group"><label>Campaign Name</label><input type="text" id="campaignName" placeholder="Summer Promo 2026" required /></div>
+                        <div class="form-group"><label>List ID(s) <span class="optional">comma-separated for multiple lists</span></label><input type="text" id="campaignListIds" placeholder="12345, 67890" required /><span class="hint">Use the List ID from step 1</span></div>
+                        <div class="form-group"><label>Message text</label><textarea id="campaignText" placeholder="Your bulk message here..." required></textarea></div>
+                        <div class="form-row">
+                            <div class="form-group"><label>Schedule Time</label><input type="datetime-local" id="campaignTime" required /><span class="hint">Leave empty to send now (will use current time + 1 min).</span></div>
+                            <div class="form-group"><label>Mask <span class="optional">optional</span></label><input type="text" id="campaignMask" placeholder="Default mask" /></div>
+                        </div>
+                        <div class="form-group"><label style="display:flex; align-items:center; gap:10px; cursor:pointer;"><input type="checkbox" id="sendNow" style="width:auto; accent-color:#1a4b6d;" checked /> Send now (overrides schedule time)</label></div>
+                        <button type="submit" class="btn btn-primary" id="createCampaignBtn"><i class="fas fa-bullhorn"></i> Launch Campaign</button>
+                    </form>
+                    <div id="createCampaignResponse" class="response-box" style="display:none;"></div>
+                    <div id="campaignIdDisplay" style="display:none; margin-top:12px; background:#e6f0fa; padding:12px 16px; border-radius:10px;"><strong>Campaign ID:</strong> <span id="newCampaignId" class="inline-code"></span> <span class="text-muted" style="margin-left:12px;">Use this ID to query status (Query tab).</span></div>
+                </div>
+            </div>
+
+            <!-- ==================== QUERY TAB ==================== -->
+            <div class="tab-panel" id="queryTab">
+                <div class="info-banner"><i class="fas fa-info-circle"></i><span>Check status of a quick message (Message ID) or an SMS campaign (Campaign ID).</span></div>
+                <div style="display:flex; gap:12px; flex-wrap:wrap;">
+                    <div style="flex:1; min-width:200px;"><label style="font-weight:600; font-size:14px;">Message ID (Quick SMS)</label>
+                        <form id="queryForm"><div class="form-group" style="margin-bottom:8px;"><input type="text" id="queryMsgId" placeholder="e.g. 123456789" required /></div><button type="submit" class="btn btn-primary btn-sm" id="queryBtn"><i class="fas fa-search"></i> Query Message</button></form>
+                    </div>
+                    <div style="flex:1; min-width:200px;"><label style="font-weight:600; font-size:14px;">Campaign ID (Bulk SMS)</label>
+                        <form id="queryCampaignForm"><div class="form-group" style="margin-bottom:8px;"><input type="text" id="queryCampId" placeholder="e.g. 987654321" required /></div><button type="submit" class="btn btn-primary btn-sm" id="queryCampBtn"><i class="fas fa-search"></i> Query Campaign</button></form>
+                    </div>
+                </div>
+                <div id="queryResponse" class="response-box" style="display:none;"></div>
+                <div id="queryCampResponse" class="response-box" style="display:none;"></div>
+            </div>
+
+            <!-- ==================== PING TAB ==================== -->
+            <div class="tab-panel" id="pingTab">
+                <div class="info-banner"><i class="fas fa-heartbeat"></i><span>Send a <strong>ping</strong> to keep your session alive for another <strong>30 minutes</strong>.</span></div>
+                <button class="btn btn-primary btn-block" id="pingBtn"><i class="fas fa-heartbeat"></i> Ping Session</button>
+                <div id="pingResponse" class="response-box" style="display:none;"></div>
+                <hr />
+                <button class="btn btn-danger btn-block" id="logoutBtn" style="margin-top:6px;"><i class="fas fa-sign-out-alt"></i> End Session (Logout)</button>
+                <p class="text-muted text-center mt-8" style="font-size:12px;">This will clear the session ID from the browser.</p>
+            </div>
+
+            <div style="margin-top:28px; border-top:1px solid #e9edf2; padding-top:16px; display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; font-size:12px; color:#8899aa;">
+                <span><i class="far fa-clock"></i> Session expires after 30 min of inactivity</span>
+                <span><i class="fas fa-code"></i> API v2 — Telenor Corporate SMS</span>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ============================================================
+        //  CONFIG & STATE
+        // ============================================================
+        const BASE_URL = 'https://telenorcsms.com.pk:27677/corporate_sms2/api';
+        let sessionId = null;
+        let authInProgress = false; // prevent double submission
+
+        const $ = id => document.getElementById(id);
+        const toast = $('toast');
+        const toastMsg = $('toastMessage');
+        const toastIcon = $('toastIcon');
+
+        function showToast(message, type = 'info') {
+            toastMsg.textContent = message;
+            toast.className = 'toast';
+            toastIcon.className = 'fas ' + (type === 'success' ? 'fa-check-circle' : type === 'error' ? 'fa-exclamation-circle' : 'fa-info-circle');
+            toast.classList.add(type);
+            toast.classList.add('show');
+            clearTimeout(toast._hide);
+            toast._hide = setTimeout(() => toast.classList.remove('show'), 4500);
+        }
+
+        function updateSessionUI() {
+            const dot = $('sessionDot');
+            const status = $('sessionStatus');
+            if (sessionId) {
+                dot.className = 'dot';
+                status.textContent = 'Session active';
+                $('sessionIdDisplay').textContent = sessionId;
+                $('authInfo').style.display = 'block';
+                $('authResponse').style.display = 'none';
+            } else {
+                dot.className = 'dot inactive';
+                status.textContent = 'Not authenticated';
+                $('authInfo').style.display = 'none';
+            }
+        }
+
+        // ============================================================
+        //  API HELPERS
+        // ============================================================
+        function buildUrl(endpoint, params) {
+            const qs = new URLSearchParams(params).toString();
+            return `${BASE_URL}/${endpoint}?${qs}`;
+        }
+
+        async function callApi(endpoint, params, method = 'GET') {
+            const url = buildUrl(endpoint, params);
+            console.log('📡 Request:', url);
+            const res = await fetch(url, { method, headers: { 'Accept': 'application/xml' } });
+            const text = await res.text();
+            return { ok: res.ok, text, status: res.status };
+        }
+
+        function parseXml(xmlString) {
+            const parser = new DOMParser();
+            const doc = parser.parseFromString(xmlString, 'text/xml');
+            const parseError = doc.querySelector('parsererror');
+            if (parseError) throw new Error('Invalid XML response');
+            return doc;
+        }
+
+        function extractXmlValue(doc, path) {
+            const el = doc.querySelector(path);
+            return el ? el.textContent.trim() : null;
+        }
+
+        function getErrorCode(doc) {
+            const data = doc.querySelector('data');
+            return data ? data.textContent.trim() : null;
+        }
+
+        function isSuccess(doc) {
+            const resp = doc.querySelector('response');
+            return resp ? resp.textContent.trim() === 'OK' : false;
+        }
+
+        function getFriendlyError(code) {
+            const map = {
+                '200': 'Login failed — username/password mismatch (or OTP required).',
+                '201': 'Invalid MSISDN format. Use 923xxxxxxxxxx',
+                '100': 'Out of credit.',
+                '101': 'Missing required field or parameter.',
+                '102': 'Invalid or expired session ID. Please login again.',
+                '103': 'Invalid mask.',
+                '104': 'Invalid operator ID.',
+                '211': 'Unknown Message ID.',
+                '300': 'Account has been blocked or suspended.',
+                '400': 'Duplicate list name.',
+                '401': 'List name is missing.',
+                '411': 'Invalid MSISDN in the list.',
+                '412': 'List ID is missing.',
+                '413': 'No MSISDNs in the list.',
+                '414': 'List could not be updated — unknown error.',
+                '415': 'Invalid List ID.',
+                '500': 'Duplicate campaign name.',
+                '501': 'Campaign name is missing.',
+                '502': 'SMS text is missing.',
+                '503': 'No list selected or invalid List ID.',
+                '504': 'Invalid schedule time for campaign.',
+                '506': 'Cannot send at specified time — choose different time.',
+                '507': 'Campaign could not be saved.',
+                '600': 'Campaign ID is missing.',
+                '601': 'Invalid campaign ID for voice campaign.',
+                '700': 'File ID is missing.',
+                '701': 'File not available or not ready.',
+                '702': 'Invalid value for max retries.',
+                '703': 'Invalid Call ID.',
+                '704': 'Invalid mask for IVR.',
+                '301': 'Incoming SMS not available for this user.',
+                '302': 'Invalid action attribute.',
+                '303': 'Invalid date format.',
+                '304': 'API throughput limit reached.',
+                '305': 'SMS/recipients exceeds allowed throughput.',
+                '508': 'Invalid start time for voice campaign.',
+                '509': 'Invalid end time for voice campaign.',
+                '510': 'Invalid end date for voice campaign.',
+                '511': 'Invalid date format for campaign.',
+            };
+            return map[code] || null;
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        function getCurrentTimePlusMinutes(minutes = 1) {
+            const d = new Date();
+            d.setMinutes(d.getMinutes() + minutes);
+            const pad = n => String(n).padStart(2, '0');
+            return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+        }
+
+        // ============================================================
+        //  CSV IMPORT
+        // ============================================================
+        $('importCsvBtn').addEventListener('click', function() {
+            const fileInput = $('csvFileInput');
+            const file = fileInput.files[0];
+            if (!file) { showToast('Please select a CSV file first', 'error'); return; }
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const csvText = e.target.result;
+                    const lines = csvText.split(/\r?\n/).filter(line => line.trim() !== '');
+                    if (lines.length === 0) { showToast('CSV is empty', 'error'); return; }
+                    const header = lines[0].split(',').map(h => h.trim().toLowerCase());
+                    let colIndex = 0;
+                    const possibleCols = ['msisdn', 'mobile', 'phone', 'number', 'contact'];
+                    for (let i = 0; i < header.length; i++) {
+                        if (possibleCols.includes(header[i])) { colIndex = i; break; }
+                    }
+                    const numbers = [];
+                    for (let i = 1; i < lines.length; i++) {
+                        const cols = lines[i].split(',').map(c => c.trim());
+                        if (cols.length > colIndex) {
+                            let num = cols[colIndex].replace(/[^0-9+]/g, '');
+                            if (num.startsWith('+')) num = num.substring(1);
+                            if (num.length === 10 && num.startsWith('3')) num = '92' + num;
+                            if (num.length === 11 && num.startsWith('03')) num = '92' + num.substring(1);
+                            if (/^923\d{9}$/.test(num)) numbers.push(num);
+                            else console.warn('Skipping invalid number:', num);
+                        }
+                    }
+                    if (numbers.length === 0) { showToast('No valid mobile numbers found in CSV.', 'error'); return; }
+                    const textarea = $('addMsisdns');
+                    textarea.value = numbers.join(', ');
+                    const preview = $('csvPreview');
+                    const previewContent = $('csvPreviewContent');
+                    preview.style.display = 'block';
+                    const previewNumbers = numbers.slice(0, 10);
+                    let previewText = previewNumbers.join(', ');
+                    if (numbers.length > 10) previewText += ` … and ${numbers.length - 10} more`;
+                    previewContent.textContent = previewText;
+                    showToast(`Imported ${numbers.length} numbers successfully!`, 'success');
+                } catch (err) {
+                    showToast('Error parsing CSV: ' + err.message, 'error');
+                }
+            };
+            reader.readAsText(file);
+        });
+
+        // ============================================================
+        //  AUTHENTICATION WITH OTP SUPPORT
+        // ============================================================
+        let otpRequired = false;
+        const otpSection = $('otpSection');
+        const authBtn = $('authBtn');
+
+        // Function to perform the auth request (with or without OTP)
+        async function performAuth(msisdn, password, otp = null) {
+            const params = { msisdn, password };
+            if (otp) params.otp = otp; // assuming the API accepts 'otp' parameter
+
+            const result = await callApi('auth.jsp', params);
+            let doc;
+            try { doc = parseXml(result.text); } catch (_) {}
+
+            const box = $('authResponse');
+            box.style.display = 'block';
+
+            if (result.ok && doc && isSuccess(doc)) {
+                const sid = extractXmlValue(doc, 'data');
+                if (sid && sid !== 'Error Code') {
+                    sessionId = sid;
+                    updateSessionUI();
+                    showToast('Authenticated successfully!', 'success');
+                    otpRequired = false;
+                    otpSection.classList.remove('visible');
+                    // hide OTP section
+                    return true;
+                }
+            }
+
+            // Check if OTP is required - we'll look for specific text or error code
+            const errCode = doc ? getErrorCode(doc) : 'Unknown';
+            // If error code 200 but the response might hint OTP, we'll assume OTP needed
+            // Also check if response contains "OTP" or similar
+            const responseText = result.text.toLowerCase();
+            if (errCode === '200' && (responseText.includes('otp') || responseText.includes('verification'))) {
+                // OTP is required
+                otpRequired = true;
+                otpSection.classList.add('visible');
+                showToast('OTP sent to your registered mobile number.', 'info');
+                box.className = 'response-box info';
+                box.innerHTML = `<span class="label"><i class="fas fa-info-circle"></i> OTP Required</span><div>Enter the OTP sent to your mobile and click "Verify OTP".</div>`;
+                return false;
+            }
+
+            // Otherwise, it's a real error
+            const msg = getFriendlyError(errCode) || `Auth failed (${errCode})`;
+            showToast(msg, 'error');
+            box.className = 'response-box error';
+            box.innerHTML = `<span class="label"><i class="fas fa-times-circle"></i> Error</span><pre>${escapeHtml(result.text)}</pre>`;
+            return false;
+        }
+
+        // Step 1: Request OTP (or login if no OTP)
+        $('authForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (authInProgress) return;
+            const msisdn = $('msisdn').value.trim();
+            const password = $('password').value.trim();
+            if (!msisdn || !password) return showToast('Please fill in all fields', 'error');
+
+            authInProgress = true;
+            authBtn.disabled = true;
+            authBtn.innerHTML = '<span class="spinner"></span> Authenticating...';
+
+            try {
+                await performAuth(msisdn, password);
+            } catch (err) {
+                showToast('Network error: ' + err.message, 'error');
+            } finally {
+                authInProgress = false;
+                authBtn.disabled = false;
+                authBtn.innerHTML = '<i class="fas fa-unlock-alt"></i> Request OTP / Login';
+            }
+        });
+
+        // Step 2: Verify OTP
+        $('verifyOtpBtn').addEventListener('click', async () => {
+            if (authInProgress) return;
+            const msisdn = $('msisdn').value.trim();
+            const password = $('password').value.trim();
+            const otp = $('otpCode').value.trim();
+            if (!msisdn || !password || !otp) return showToast('Please fill in MSISDN, password, and OTP', 'error');
+
+            authInProgress = true;
+            $('verifyOtpBtn').disabled = true;
+            $('verifyOtpBtn').innerHTML = '<span class="spinner"></span> Verifying...';
+
+            try {
+                const success = await performAuth(msisdn, password, otp);
+                if (success) {
+                    // clear OTP field
+                    $('otpCode').value = '';
+                }
+            } catch (err) {
+                showToast('Network error: ' + err.message, 'error');
+            } finally {
+                authInProgress = false;
+                $('verifyOtpBtn').disabled = false;
+                $('verifyOtpBtn').innerHTML = '<i class="fas fa-check"></i> Verify OTP';
+            }
+        });
+
+        // Resend OTP (just re-request)
+        $('resendOtpBtn').addEventListener('click', async () => {
+            const msisdn = $('msisdn').value.trim();
+            const password = $('password').value.trim();
+            if (!msisdn || !password) return showToast('Please fill in MSISDN and password', 'error');
+            showToast('Resending OTP...', 'info');
+            // Just call auth without OTP again
+            try {
+                await performAuth(msisdn, password);
+            } catch (err) {
+                showToast('Error: ' + err.message, 'error');
+            }
+        });
+
+        // ============================================================
+        //  MANUAL SESSION OVERRIDE
+        // ============================================================
+        $('applyManualSession').addEventListener('click', () => {
+            const sid = $('manualSessionId').value.trim();
+            if (sid) {
+                sessionId = sid;
+                updateSessionUI();
+                showToast('Session ID applied manually', 'success');
+                // hide OTP section if visible
+                otpSection.classList.remove('visible');
+            } else {
+                showToast('Please enter a session ID', 'error');
+            }
+        });
+
+        // ============================================================
+        //  QUICK SMS (unchanged)
+        // ============================================================
+        $('sendForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!sessionId) return showToast('Please authenticate first', 'error');
+            const to = $('sendTo').value.trim();
+            const text = $('sendText').value.trim();
+            const mask = $('sendMask').value.trim();
+            const operator = $('sendOperator').value;
+            const unicode = $('sendUnicode').checked;
+            if (!to || !text) return showToast('Please fill in all required fields', 'error');
+            const btn = $('sendBtn');
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner"></span> Sending...';
+            try {
+                const params = { session_id: sessionId, to, text };
+                if (mask) params.mask = mask;
+                if (operator) params.operator_id = operator;
+                if (unicode) params.unicode = 'TRUE';
+                const result = await callApi('sendsms.jsp', params);
+                let doc;
+                try { doc = parseXml(result.text); } catch (_) {}
+                const box = $('sendResponse');
+                box.style.display = 'block';
+                if (result.ok && doc && isSuccess(doc)) {
+                    const msgIds = extractXmlValue(doc, 'data') || 'N/A';
+                    box.className = 'response-box success';
+                    box.innerHTML = `<span class="label"><i class="fas fa-check-circle"></i> Message sent</span><div><strong>Message ID(s):</strong> <code>${escapeHtml(msgIds)}</code></div><div class="text-muted mt-8">Use this ID to query status.</div>`;
+                    showToast('Message sent successfully!', 'success');
+                    $('sendTo').value = '';
+                    $('sendText').value = '';
+                } else {
+                    const errCode = doc ? getErrorCode(doc) : 'Unknown';
+                    const msg = getFriendlyError(errCode) || `Send failed (${errCode})`;
+                    box.className = 'response-box error';
+                    box.innerHTML = `<span class="label"><i class="fas fa-times-circle"></i> Error</span><pre>${escapeHtml(result.text)}</pre>`;
+                    showToast(msg, 'error');
+                }
+            } catch (err) {
+                showToast('Network error: ' + err.message, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fas fa-paper-plane"></i> Send Message';
+            }
+        });
+
+        // ============================================================
+        //  BULK SMS (unchanged – only create list, add contacts, campaign)
+        // ============================================================
+        $('createListForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!sessionId) return showToast('Please authenticate first', 'error');
+            const listName = $('listName').value.trim();
+            if (!listName) return showToast('Please enter a list name', 'error');
+            const btn = $('createListBtn');
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner"></span> Creating...';
+            try {
+                const result = await callApi('list.jsp', { session_id: sessionId, list_name: listName });
+                let doc;
+                try { doc = parseXml(result.text); } catch (_) {}
+                const box = $('createListResponse');
+                box.style.display = 'block';
+                if (result.ok && doc && isSuccess(doc)) {
+                    const listId = extractXmlValue(doc, 'data') || 'N/A';
+                    box.className = 'response-box success';
+                    box.innerHTML = `<span class="label"><i class="fas fa-check-circle"></i> List created</span><div><strong>List ID:</strong> <code>${escapeHtml(listId)}</code></div><div class="text-muted mt-8">Copy this ID to add contacts and create campaigns.</div>`;
+                    $('newListId').textContent = listId;
+                    $('listIdDisplay').style.display = 'block';
+                    showToast('List created successfully!', 'success');
+                    $('listName').value = '';
+                } else {
+                    const errCode = doc ? getErrorCode(doc) : 'Unknown';
+                    const msg = getFriendlyError(errCode) || `Create list failed (${errCode})`;
+                    box.className = 'response-box error';
+                    box.innerHTML = `<span class="label"><i class="fas fa-times-circle"></i> Error</span><pre>${escapeHtml(result.text)}</pre>`;
+                    showToast(msg, 'error');
+                }
+            } catch (err) {
+                showToast('Network error: ' + err.message, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fas fa-plus"></i> Create List';
+            }
+        });
+
+        $('addContactsForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!sessionId) return showToast('Please authenticate first', 'error');
+            const listId = $('addListId').value.trim();
+            const msisdns = $('addMsisdns').value.trim();
+            if (!listId || !msisdns) return showToast('Please fill in all fields', 'error');
+            const btn = $('addContactsBtn');
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner"></span> Adding...';
+            try {
+                const result = await callApi('addcontacts.jsp', { session_id: sessionId, list_id: listId, msisdns });
+                let doc;
+                try { doc = parseXml(result.text); } catch (_) {}
+                const box = $('addContactsResponse');
+                box.style.display = 'block';
+                if (result.ok && doc && isSuccess(doc)) {
+                    box.className = 'response-box success';
+                    box.innerHTML = `<span class="label"><i class="fas fa-check-circle"></i> Contacts added</span><div>Subscribers successfully added to list <code>${escapeHtml(listId)}</code>.</div>`;
+                    showToast('Contacts added!', 'success');
+                    $('addMsisdns').value = '';
+                    $('csvPreview').style.display = 'none';
+                } else {
+                    const errCode = doc ? getErrorCode(doc) : 'Unknown';
+                    const msg = getFriendlyError(errCode) || `Add contacts failed (${errCode})`;
+                    box.className = 'response-box error';
+                    box.innerHTML = `<span class="label"><i class="fas fa-times-circle"></i> Error</span><pre>${escapeHtml(result.text)}</pre>`;
+                    showToast(msg, 'error');
+                }
+            } catch (err) {
+                showToast('Network error: ' + err.message, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fas fa-user-plus"></i> Add Contacts';
+            }
+        });
+
+        $('createCampaignForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!sessionId) return showToast('Please authenticate first', 'error');
+            const name = $('campaignName').value.trim();
+            const groupIds = $('campaignListIds').value.trim();
+            const text = $('campaignText').value.trim();
+            const mask = $('campaignMask').value.trim();
+            const sendNow = $('sendNow').checked;
+            let scheduleTime = $('campaignTime').value;
+            if (sendNow || !scheduleTime) {
+                scheduleTime = getCurrentTimePlusMinutes(1);
+            } else {
+                const dt = new Date(scheduleTime);
+                const pad = n => String(n).padStart(2, '0');
+                scheduleTime = `${dt.getFullYear()}-${pad(dt.getMonth()+1)}-${pad(dt.getDate())} ${pad(dt.getHours())}:${pad(dt.getMinutes())}:${pad(dt.getSeconds())}`;
+            }
+            if (!name || !groupIds || !text) return showToast('Please fill in all required fields', 'error');
+            const btn = $('createCampaignBtn');
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner"></span> Launching...';
+            try {
+                const params = { session_id: sessionId, name, group_ids: groupIds, text, time: scheduleTime };
+                if (mask) params.mask = mask;
+                const result = await callApi('campaign.jsp', params);
+                let doc;
+                try { doc = parseXml(result.text); } catch (_) {}
+                const box = $('createCampaignResponse');
+                box.style.display = 'block';
+                if (result.ok && doc && isSuccess(doc)) {
+                    const campId = extractXmlValue(doc, 'data') || 'N/A';
+                    box.className = 'response-box success';
+                    box.innerHTML = `<span class="label"><i class="fas fa-check-circle"></i> Campaign launched</span><div><strong>Campaign ID:</strong> <code>${escapeHtml(campId)}</code></div><div class="text-muted mt-8">Scheduled at ${escapeHtml(scheduleTime)}. Use the Query tab to check status.</div>`;
+                    $('newCampaignId').textContent = campId;
+                    $('campaignIdDisplay').style.display = 'block';
+                    showToast('Campaign created!', 'success');
+                    $('campaignName').value = '';
+                    $('campaignText').value = '';
+                } else {
+                    const errCode = doc ? getErrorCode(doc) : 'Unknown';
+                    const msg = getFriendlyError(errCode) || `Campaign creation failed (${errCode})`;
+                    box.className = 'response-box error';
+                    box.innerHTML = `<span class="label"><i class="fas fa-times-circle"></i> Error</span><pre>${escapeHtml(result.text)}</pre>`;
+                    showToast(msg, 'error');
+                }
+            } catch (err) {
+                showToast('Network error: ' + err.message, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fas fa-bullhorn"></i> Launch Campaign';
+            }
+        });
+
+        // ============================================================
+        //  QUERY (unchanged)
+        // ============================================================
+        $('queryForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!sessionId) return showToast('Please authenticate first', 'error');
+            const msgId = $('queryMsgId').value.trim();
+            if (!msgId) return showToast('Please enter a Message ID', 'error');
+            const btn = $('queryBtn');
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner"></span> Querying...';
+            try {
+                const result = await callApi('querymsg.jsp', { session_id: sessionId, msg_id: msgId });
+                let doc;
+                try { doc = parseXml(result.text); } catch (_) {}
+                const box = $('queryResponse');
+                box.style.display = 'block';
+                if (result.ok && doc && isSuccess(doc)) {
+                    const statusRaw = extractXmlValue(doc, 'data') || '0';
+                    const statusNum = parseInt(statusRaw, 10);
+                    const statusText = statusNum === 0 ? 'Not Sent' : 'Sent';
+                    const badgeClass = statusNum === 0 ? 'notsent' : 'sent';
+                    box.className = 'response-box success';
+                    box.innerHTML = `<span class="label"><i class="fas fa-search"></i> Status for Message ID: ${escapeHtml(msgId)}</span><div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;"><span class="status-badge ${badgeClass}">${statusText}</span><span class="text-muted">(code ${statusNum})</span></div><details style="margin-top:10px;"><summary style="cursor:pointer; color:#1a4b6d; font-size:13px;">Raw XML</summary><pre style="margin-top:6px; font-size:12px; background:#f0f4f9; padding:10px; border-radius:8px; overflow-x:auto;">${escapeHtml(result.text)}</pre></details>`;
+                    showToast(`Status: ${statusText}`, 'success');
+                } else {
+                    const errCode = doc ? getErrorCode(doc) : 'Unknown';
+                    const msg = getFriendlyError(errCode) || `Query failed (${errCode})`;
+                    box.className = 'response-box error';
+                    box.innerHTML = `<span class="label"><i class="fas fa-times-circle"></i> Error</span><pre>${escapeHtml(result.text)}</pre>`;
+                    showToast(msg, 'error');
+                }
+            } catch (err) {
+                showToast('Network error: ' + err.message, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fas fa-search"></i> Query Message';
+            }
+        });
+
+        $('queryCampaignForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!sessionId) return showToast('Please authenticate first', 'error');
+            const campId = $('queryCampId').value.trim();
+            if (!campId) return showToast('Please enter a Campaign ID', 'error');
+            const btn = $('queryCampBtn');
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner"></span> Querying...';
+            try {
+                const result = await callApi('campstatus.jsp', { session_id: sessionId, campid: campId });
+                let doc;
+                try { doc = parseXml(result.text); } catch (_) {}
+                const box = $('queryCampResponse');
+                box.style.display = 'block';
+                if (result.ok && doc && isSuccess(doc)) {
+                    const recipients = doc.querySelectorAll('recipient');
+                    let html = `<span class="label"><i class="fas fa-search"></i> Campaign Status for ID: ${escapeHtml(campId)}</span>`;
+                    if (recipients.length > 0) {
+                        html += `<div class="text-muted mb-8">Total recipients: ${recipients.length}</div><ul style="list-style:none; padding:0; max-height:200px; overflow-y:auto;">`;
+                        recipients.forEach(rec => {
+                            const msisdn = rec.querySelector('msisdn')?.textContent || 'N/A';
+                            const status = rec.querySelector('status')?.textContent || '0';
+                            const statusText = status === '0' ? 'Not Sent' : 'Sent';
+                            html += `<li style="padding:4px 0; border-bottom:1px solid #e9edf2; display:flex; justify-content:space-between;"><span>${escapeHtml(msisdn)}</span><span class="status-badge ${status === '0' ? 'notsent' : 'sent'}">${statusText}</span></li>`;
+                        });
+                        html += `</ul>`;
+                    } else {
+                        html += `<div>No recipient data found.</div>`;
+                    }
+                    html += `<details style="margin-top:10px;"><summary style="cursor:pointer; color:#1a4b6d; font-size:13px;">Raw XML</summary><pre style="margin-top:6px; font-size:12px; background:#f0f4f9; padding:10px; border-radius:8px; overflow-x:auto;">${escapeHtml(result.text)}</pre></details>`;
+                    box.className = 'response-box success';
+                    box.innerHTML = html;
+                    showToast('Campaign status retrieved', 'success');
+                } else {
+                    const errCode = doc ? getErrorCode(doc) : 'Unknown';
+                    const msg = getFriendlyError(errCode) || `Campaign query failed (${errCode})`;
+                    box.className = 'response-box error';
+                    box.innerHTML = `<span class="label"><i class="fas fa-times-circle"></i> Error</span><pre>${escapeHtml(result.text)}</pre>`;
+                    showToast(msg, 'error');
+                }
+            } catch (err) {
+                showToast('Network error: ' + err.message, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fas fa-search"></i> Query Campaign';
+            }
+        });
+
+        // ============================================================
+        //  PING & LOGOUT
+        // ============================================================
+        $('pingBtn').addEventListener('click', async () => {
+            if (!sessionId) return showToast('Please authenticate first', 'error');
+            const btn = $('pingBtn');
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner"></span> Pinging...';
+            try {
+                const result = await callApi('ping.jsp', { session_id: sessionId });
+                let doc;
+                try { doc = parseXml(result.text); } catch (_) {}
+                const box = $('pingResponse');
+                box.style.display = 'block';
+                if (result.ok && doc && isSuccess(doc)) {
+                    box.className = 'response-box success';
+                    box.innerHTML = `<span class="label"><i class="fas fa-heartbeat"></i> Ping successful</span><div>Session extended for another 30 minutes.</div><div class="text-muted mt-8">Session ID: <code>${escapeHtml(sessionId)}</code></div>`;
+                    showToast('Session pinged!', 'success');
+                } else {
+                    const errCode = doc ? getErrorCode(doc) : 'Unknown';
+                    box.className = 'response-box error';
+                    box.innerHTML = `<span class="label"><i class="fas fa-times-circle"></i> Ping failed</span><pre>${escapeHtml(result.text)}</pre>`;
+                    showToast('Ping failed — re-authenticate?', 'error');
+                    if (errCode === '102') { sessionId = null; updateSessionUI(); showToast('Session expired. Please authenticate again.', 'error'); }
+                }
+            } catch (err) {
+                showToast('Network error: ' + err.message, 'error');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<i class="fas fa-heartbeat"></i> Ping Session';
+            }
+        });
+
+        $('logoutBtn').addEventListener('click', () => {
+            sessionId = null;
+            updateSessionUI();
+            showToast('Session cleared.', 'info');
+            document.querySelectorAll('.response-box').forEach(el => { el.style.display = 'none'; el.className = 'response-box'; });
+            $('listIdDisplay').style.display = 'none';
+            $('campaignIdDisplay').style.display = 'none';
+            otpSection.classList.remove('visible');
+        });
+
+        // ============================================================
+        //  TAB SWITCHING
+        // ============================================================
+        function switchTab(tabId) {
+            document.querySelectorAll('.tab-panel').forEach(el => el.classList.remove('active'));
+            document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+            const panel = document.getElementById(tabId);
+            if (panel) panel.classList.add('active');
+            const btn = document.querySelector(`.tab-btn[data-tab="${tabId}"]`);
+            if (btn) btn.classList.add('active');
+        }
+
+        document.querySelectorAll('.tab-btn').forEach(btn => {
+            btn.addEventListener('click', () => { switchTab(btn.dataset.tab); });
+        });
+
+        // ============================================================
+        //  INIT
+        // ============================================================
+        updateSessionUI();
+
+        // Auto-fill current time for campaign schedule
+        const now = new Date();
+        const local = now.toISOString().slice(0, 16);
+        $('campaignTime').value = local;
+
+        $('sendNow').addEventListener('change', function() {
+            $('campaignTime').disabled = this.checked;
+            if (this.checked) { $('campaignTime').value = ''; } else { const now2 = new Date(); $('campaignTime').value = now2.toISOString().slice(0, 16); }
+        });
+        $('sendNow').dispatchEvent(new Event('change'));
+
+        console.log('📱 Telenor SMS Gateway with OTP support ready.');
+    </script>
+</body>
+</html>
